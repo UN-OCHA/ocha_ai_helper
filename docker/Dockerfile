@@ -62,18 +62,20 @@ RUN \
     adduser --system --uid 4000 --gid 4000 --shell /sbin/nologin --comment 'Docker App User' --home /home/appuser --no-create-home appuser && \
     addgroup --system --gid 508 jenkins && \
     adduser --system --uid 508 --gid 508 --shell /sbin/nologin --comment 'Jenkins User' --home /var/lib/jenkins --no-create-home jenkins && \
-    mkdir -p /etc/services.d/uvicorn /var/log/uvicorn /opt/model2vec /opt/visual && \
+    mkdir -p /etc/services.d/uvicorn /var/log/uvicorn /opt/model2vec /opt/content-format && \
     mv /tmp/run_uvicorn /etc/services.d/uvicorn/run && \
-    chown -R appuser:appuser /var/log/uvicorn /opt/model2vec /opt/visual
+    chown -R appuser:appuser /var/log/uvicorn /opt/model2vec /opt/content-format
 
 # Snapshot files only (do not load StaticModel — that OOMs builders with exit 137).
 RUN python3 -c "from huggingface_hub import snapshot_download; snapshot_download('minishlab/potion-multilingual-128M', local_dir='/opt/model2vec/potion-multilingual-128M')" && \
+    python3 -c "from huggingface_hub import snapshot_download; snapshot_download('minishlab/blink-multilingual-64M-int8', revision='be9afd08023ccaee679d5a8039c05dc16e3c6d38', local_dir='/opt/model2vec/blink-multilingual-64M-int8')" && \
     chown -R appuser:appuser /opt/model2vec
 
 COPY --from=builder /srv/www/html /srv/www/html
-RUN cp /srv/www/html/models/visual/model.onnx /opt/visual/model.onnx && \
-    cp /srv/www/html/models/visual/model.onnx.data /opt/visual/model.onnx.data && \
-    chown appuser:appuser /opt/visual/model.onnx /opt/visual/model.onnx.data
+RUN cp /srv/www/html/models/content_format/backbone.onnx /opt/content-format/backbone.onnx && \
+    cp /srv/www/html/models/content_format/head.npz /opt/content-format/head.npz && \
+    cp /srv/www/html/models/content_format/meta.json /opt/content-format/meta.json && \
+    chown -R appuser:appuser /opt/content-format
 
 WORKDIR /srv/www/html
 

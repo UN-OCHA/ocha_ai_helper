@@ -1,6 +1,11 @@
 """
 Tests for the ReliefWeb helper API (app.py).
 """
+import base64
+import io
+
+from PIL import Image
+import pytest
 
 
 # -----------------------------------------------------------------------------
@@ -49,64 +54,130 @@ def test_text_deduplicate_embed_missing_texts(client):
 
 
 # -----------------------------------------------------------------------------
-# Visual classify
+# Content format classify
 # -----------------------------------------------------------------------------
+
+
+_CLASSES = [
+    "News and Press Release",
+    "Situation Report",
+    "Map",
+    "Infographic",
+    "Analysis",
+    "Other",
+    "Assessment",
+    "Manual and Guideline",
+    "Appeal",
+    "UN Document",
+    "Evaluation and Lessons Learned",
+]
 
 
 def _tiny_png_base64():
     """Return base64 for a 2x2 RGB PNG."""
-    import base64
-    import io
-
-    from PIL import Image
-
     image = Image.new("RGB", (2, 2), (255, 0, 0))
     buf = io.BytesIO()
     image.save(buf, format="PNG")
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def test_visual_classify_success(client):
-    """POST /visual/classify with a valid image returns label, probs, took."""
-    payload = {"image_base64": _tiny_png_base64()}
-    response = client.post("/visual/classify", json=payload)
-    assert response.status_code == 200
-    data = response.json()
-    assert data["label"] in ("Map", "Infographic", "Other")
-    assert set(data["probabilities"].keys()) == {"Map", "Infographic", "Other"}
-    assert abs(sum(data["probabilities"].values()) - 1.0) < 1e-5
+def _payload(**overrides):
+    """A valid classify request, with optional overrides."""
+    payload = {
+        "title": "Syria: Situation Report No. 12",
+        "image_base64": _tiny_png_base64(),
+        "pagecount": 8,
+        "language": "en",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _check_success(data):
+    """Assert the shape of a successful classify response."""
+    assert data["label"] in _CLASSES
+    assert list(data["probabilities"].keys()) == _CLASSES
+    assert sum(data["probabilities"].values()) == pytest.approx(1.0, abs=1e-5)
+    assert data["probabilities"][data["label"]] == max(data["probabilities"].values())
+    assert data["model"]["name"] and data["model"]["version"]
     assert "took" in data
 
 
-def test_visual_classify_data_url_success(client):
-    """POST /visual/classify accepts a data-URL base64 image."""
-    payload = {"image_base64": f"data:image/png;base64,{_tiny_png_base64()}"}
-    response = client.post("/visual/classify", json=payload)
+def test_content_format_classify_success(client):
+    """POST /content/format/classify returns label, probs, model, took."""
+    response = client.post("/content/format/classify", json=_payload())
     assert response.status_code == 200
-    assert response.json()["label"] in ("Map", "Infographic", "Other")
+    _check_success(response.json())
 
 
-def test_visual_classify_missing_image(client):
-    """POST /visual/classify with empty image_base64 returns 400."""
-    payload = {"image_base64": ""}
-    response = client.post("/visual/classify", json=payload)
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Missing image_base64"
+def test_content_format_classify_data_url_success(client):
+    """POST /content/format/classify accepts a data-URL base64 image."""
+    image = f"data:image/png;base64,{_tiny_png_base64()}"
+    response = client.post("/content/format/classify", json=_payload(image_base64=image))
+    assert response.status_code == 200
+    _check_success(response.json())
 
 
-def test_visual_classify_invalid_base64(client):
-    """POST /visual/classify with undecodable base64 returns 400."""
-    payload = {"image_base64": "%%%not-base64%%%"}
-    response = client.post("/visual/classify", json=payload)
+def test_content_format_classify_pagecount_omitted(client):
+    """pagecount and language can be omitted (unknown page count)."""
+    payload = _payload()
+    del payload["pagecount"]
+    del payload["language"]
+    response = client.post("/content/format/classify", json=payload)
+    assert response.status_code == 200
+    _check_success(response.json())
+
+
+def test_content_format_classify_pagecount_null_and_zero(client):
+    """pagecount null (unknown) and 0 are accepted."""
+    for pagecount in (None, 0):
+        response = client.post(
+            "/content/format/classify", json=_payload(pagecount=pagecount)
+        )
+        assert response.status_code == 200
+        _check_success(response.json())
+
+
+def test_content_format_classify_missing_title(client):
+    """Missing, empty and blank titles return 400 Missing title."""
+    payload = _payload()
+    del payload["title"]
+    bodies = [payload, _payload(title=""), _payload(title="   "), _payload(title=None)]
+    for body in bodies:
+        response = client.post("/content/format/classify", json=body)
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Missing title"
+
+
+def test_content_format_classify_missing_image(client):
+    """Missing and empty image_base64 return 400 Missing image_base64."""
+    payload = _payload()
+    del payload["image_base64"]
+    for body in (payload, _payload(image_base64=""), _payload(image_base64=None)):
+        response = client.post("/content/format/classify", json=body)
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Missing image_base64"
+
+
+def test_content_format_classify_invalid_base64(client):
+    """Undecodable base64 returns 400 Invalid image_base64."""
+    response = client.post(
+        "/content/format/classify", json=_payload(image_base64="%%%not-base64%%%")
+    )
     assert response.status_code == 400
     assert response.json()["detail"] == "Invalid image_base64"
 
 
-def test_visual_classify_invalid_image(client):
-    """POST /visual/classify with valid base64 that is not an image returns 400."""
-    import base64
-
-    payload = {"image_base64": base64.b64encode(b"not an image").decode("ascii")}
-    response = client.post("/visual/classify", json=payload)
+def test_content_format_classify_invalid_image(client):
+    """Valid base64 that is not an image returns 400 Invalid image."""
+    image = base64.b64encode(b"not an image").decode("ascii")
+    response = client.post("/content/format/classify", json=_payload(image_base64=image))
     assert response.status_code == 400
     assert response.json()["detail"] == "Invalid image"
+
+
+def test_content_format_classify_negative_pagecount(client):
+    """A negative pagecount returns 400 Invalid pagecount."""
+    response = client.post("/content/format/classify", json=_payload(pagecount=-1))
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid pagecount"

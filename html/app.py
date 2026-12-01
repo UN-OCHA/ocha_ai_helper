@@ -5,7 +5,7 @@ import base64
 import os
 import time
 from io import BytesIO
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException
 from model2vec import StaticModel
@@ -14,16 +14,23 @@ from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel
 
 try:
-    from visual_classifier import load_session, predict as visual_predict
+    from content_format_classifier import load_bundle, classify as content_format_classify
 except ImportError:  # pragma: no cover - package import used by pytest
-    from html.visual_classifier import load_session, predict as visual_predict
+    from html.content_format_classifier import load_bundle, classify as content_format_classify
 
 # Deduplication model: multilingual static embeddings, CPU-friendly.
 dedup_model = StaticModel.from_pretrained('/opt/model2vec/potion-multilingual-128M')
 
-# Visual classifier: CPU-only ONNX session (hard-fail if model missing).
-visual_session = load_session(
-    os.environ.get('VISUAL_MODEL_PATH', '/opt/visual/model.onnx')
+# Content format classifier: title encoder (blink, pinned revision) plus the
+# image backbone and head bundle. Hard-fail if a file is missing.
+content_format_bundle = load_bundle(
+    os.environ.get('CONTENT_FORMAT_MODEL_PATH', '/opt/content-format'),
+    StaticModel.from_pretrained(
+        os.environ.get(
+            'CONTENT_FORMAT_ENCODER_PATH',
+            '/opt/model2vec/blink-multilingual-64M-int8',
+        )
+    ),
 )
 
 #------------------------------------------------------------------------------#
@@ -146,43 +153,76 @@ def text_deduplicate_embed(request: TextDeduplicateEmbedRequest) -> TextDeduplic
 
 #------------------------------------------------------------------------------#
 
-class VisualClassifyRequest(BaseModel):
+class ContentFormatClassifyRequest(BaseModel):
     """
-    A visual classification request.
+    A content format classification request for a report that has a file.
+
+    Fields are optional at the schema level so that missing values return the
+    documented HTTP 400 errors instead of a 422 validation error.
 
     Attributes:
-        image_base64 (str): raw or data-URL base64 of a JPEG/PNG/WebP image.
+        title (str): the report title as received at submission (used as is).
+        image_base64 (str): raw or data-URL base64 of a JPEG/PNG/WebP preview.
+        pagecount (Optional[int]): the page count of the file when known.
+        language (Optional[str]): accepted for client compatibility, ignored.
     """
-    image_base64: str
+    title: Optional[str] = None
+    image_base64: Optional[str] = None
+    pagecount: Optional[int] = None
+    language: Optional[str] = None
 
 
-class VisualClassifyResponse(Response):
+class ContentFormatModel(BaseModel):
     """
-    A visual classification response.
+    The identity of the deployed content format model.
 
     Attributes:
-        label (str): predicted class name (Map, Infographic, or Other).
-        probabilities (Dict[str, float]): per-class probabilities.
+        name (str): the model name.
+        version (str): the model version.
+    """
+    name: str
+    version: str
+
+
+class ContentFormatClassifyResponse(Response):
+    """
+    A content format classification response.
+
+    Attributes:
+        label (str): the predicted ReliefWeb content format.
+        probabilities (Dict[str, float]): the probability of each format.
+        model (ContentFormatModel): the name and version of the model.
     """
     label: str
     probabilities: Dict[str, float]
+    model: ContentFormatModel
 
 
-@app.post('/visual/classify')
-def visual_classify(request: VisualClassifyRequest) -> VisualClassifyResponse:
+# Endpoint to classify the content format of a report with a file.
+@app.post('/content/format/classify')
+def content_format_classify_endpoint(
+    request: ContentFormatClassifyRequest,
+) -> ContentFormatClassifyResponse:
     """
-    Classify an image as Map, Infographic, or Other.
+    Classify a report with a file into one of the ReliefWeb content formats.
 
     Args:
-        request (VisualClassifyRequest): request with image_base64.
+        request (ContentFormatClassifyRequest): title, image and page count.
 
     Returns:
-        VisualClassifyResponse: label, probabilities, and took.
+        ContentFormatClassifyResponse: label, probabilities, model and took.
     """
     start_time = time.perf_counter()
 
+    # Validate request.
+    if not request.title or not request.title.strip():
+        raise HTTPException(status_code=400, detail='Missing title')
+
     if not request.image_base64:
         raise HTTPException(status_code=400, detail='Missing image_base64')
+
+    if request.pagecount is not None and request.pagecount < 0:
+        raise HTTPException(status_code=400, detail='Invalid pagecount')
 
     payload = request.image_base64
     if ',' in payload and payload.lstrip().startswith('data:'):
@@ -195,12 +235,19 @@ def visual_classify(request: VisualClassifyRequest) -> VisualClassifyResponse:
 
     try:
         image = Image.open(BytesIO(image_bytes)).convert('RGB')
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
         raise HTTPException(status_code=400, detail='Invalid image') from exc
 
-    result = visual_predict(visual_session, image)
-    return VisualClassifyResponse(
+    # The title is passed as received: the model was trained on raw titles.
+    result = content_format_classify(
+        content_format_bundle,
+        request.title,
+        image,
+        request.pagecount,
+    )
+    return ContentFormatClassifyResponse(
         label=result['label'],
         probabilities=result['probabilities'],
+        model=result['model'],
         took=took(start_time),
     )

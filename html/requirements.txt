@@ -1,5 +1,5 @@
 fastapi~=0.128
-model2vec~=0.4
+model2vec~=0.10
 numpy~=2.2
 onnxruntime~=1.19
 Pillow~=10.4
