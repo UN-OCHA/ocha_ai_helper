@@ -91,7 +91,7 @@ Errors (HTTP 400, with `detail`):
 
 The bundle lives in `html/models/content_format/` (`backbone.onnx`, `head.npz`, `meta.json`, plus `golden.json` for tests only) and is copied to `/opt/content-format` in the image.
 
-Both Model2Vec snapshots are GitHub Release assets pinned in [`docker/model-assets.env`](docker/model-assets.env):
+Both Model2Vec snapshots are GitHub Release assets pinned in [`docker/model-assets.env`](docker/model-assets.env) and downloaded during the image build:
 
 - Dedup: `/opt/model2vec/potion-multilingual-128M-int8` (per-row int8 potion)
 - Title encoder: `/opt/model2vec/blink-multilingual-64M-int8` (repack of the Minish revision in `meta.json`)

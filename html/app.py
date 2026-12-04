@@ -8,7 +8,8 @@ from io import BytesIO
 from typing import Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException
-from model2vec_rs import StaticModel
+from model2vec_rs import StaticModel  # pylint: disable=no-name-in-module
+
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel

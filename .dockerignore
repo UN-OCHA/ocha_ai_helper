@@ -2,9 +2,5 @@
 *
 !docker
 !html
-!artifacts
-artifacts/**
-!artifacts/potion-multilingual-128M-int8.tar.gz
-!artifacts/blink-multilingual-64M-int8.tar.gz
 # Golden test data is for tests only.
 html/models/content_format/golden.json

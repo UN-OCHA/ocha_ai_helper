@@ -1,8 +1,12 @@
 # Releasing Model2Vec assets (potion + blink)
 
-The Docker image copies Model2Vec snapshots that are too large for git. Pins live
-in [`docker/model-assets.env`](../docker/model-assets.env) (`*_URL` + `*_SHA256`).
-`scripts/ensure_model_assets.sh` fetches or verifies them before `docker build`.
+The Docker image downloads Model2Vec snapshots that are too large for git. Pins
+live in [`docker/model-assets.env`](../docker/model-assets.env) (`*_URL` +
+`*_SHA256`). The Dockerfile `curl`s those URLs and checks the SHA256 digests
+during `docker build` (so ECR/git-context builds work without a local
+`artifacts/` tree). Optionally run `make assets` /
+`scripts/ensure_model_assets.sh` to mirror the tarballs under `artifacts/` for
+local inspection.
 
 Prefer **one GitHub Release** that holds both tarballs (tag `model-assets-N`).
 The image always needs both models; one tag keeps publish and pins simple.
@@ -85,22 +89,19 @@ done
 ## 3. Build
 
 ```bash
-./scripts/ensure_model_assets.sh
 make IMAGE_NAME=… IMAGE_TAG=…
 ```
 
-`./local/install.sh -m` runs this via `make`.
+`./local/install.sh -m` runs this via `make`. The image build downloads the
+Release assets itself using `docker/model-assets.env`.
 
-To force a download from the GitHub Release (even if `artifacts/` already has
-tarballs), set `MODEL_ASSETS_SOURCE=github` in the environment or `local/.env`:
+Optional local mirror of the tarballs:
 
 ```bash
-MODEL_ASSETS_SOURCE=github ./scripts/ensure_model_assets.sh
-# or
-MODEL_ASSETS_SOURCE=github ./local/install.sh -m
+make assets
+# or force re-download:
+MODEL_ASSETS_SOURCE=github make assets
 ```
-
-Default is `local` (reuse matching `artifacts/*.tar.gz`).
 
 ## Local without a Release
 

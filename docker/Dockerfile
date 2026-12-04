@@ -66,19 +66,21 @@ RUN \
     mv /tmp/run_uvicorn /etc/services.d/uvicorn/run && \
     chown -R appuser:appuser /var/log/uvicorn /opt/model2vec /opt/content-format
 
-# Model2Vec snapshots from GitHub Release assets (or local artifacts/). Fetched by
-# scripts/ensure_model_assets.sh before `docker build`; SHA verified again here.
-ARG DEDUP_MODEL_SHA256
-ARG CONTENT_FORMAT_ENCODER_SHA256
-COPY artifacts/potion-multilingual-128M-int8.tar.gz /tmp/potion-multilingual-128M-int8.tar.gz
-COPY artifacts/blink-multilingual-64M-int8.tar.gz /tmp/blink-multilingual-64M-int8.tar.gz
-RUN test -n "$DEDUP_MODEL_SHA256" && test -n "$CONTENT_FORMAT_ENCODER_SHA256" && \
-    echo "$DEDUP_MODEL_SHA256  /tmp/potion-multilingual-128M-int8.tar.gz" | sha256sum -c - && \
-    echo "$CONTENT_FORMAT_ENCODER_SHA256  /tmp/blink-multilingual-64M-int8.tar.gz" | sha256sum -c - && \
+# Model2Vec snapshots: download GitHub Release assets pinned in model-assets.env
+# (works for git-context ECR builds that never run ensure_model_assets.sh).
+COPY --from=builder /srv/www/docker/model-assets.env /tmp/model-assets.env
+RUN set -euo pipefail && set -a && . /tmp/model-assets.env && set +a && \
+    test -n "${DEDUP_MODEL_URL}" && test -n "${DEDUP_MODEL_SHA256}" && \
+    test -n "${CONTENT_FORMAT_ENCODER_URL}" && test -n "${CONTENT_FORMAT_ENCODER_SHA256}" && \
+    curl -fsSL -o /tmp/potion-multilingual-128M-int8.tar.gz "${DEDUP_MODEL_URL}" && \
+    curl -fsSL -o /tmp/blink-multilingual-64M-int8.tar.gz "${CONTENT_FORMAT_ENCODER_URL}" && \
+    echo "${DEDUP_MODEL_SHA256}  /tmp/potion-multilingual-128M-int8.tar.gz" | sha256sum -c - && \
+    echo "${CONTENT_FORMAT_ENCODER_SHA256}  /tmp/blink-multilingual-64M-int8.tar.gz" | sha256sum -c - && \
     mkdir -p /opt/model2vec/potion-multilingual-128M-int8 /opt/model2vec/blink-multilingual-64M-int8 && \
     tar xzf /tmp/potion-multilingual-128M-int8.tar.gz -C /opt/model2vec/potion-multilingual-128M-int8 && \
     tar xzf /tmp/blink-multilingual-64M-int8.tar.gz -C /opt/model2vec/blink-multilingual-64M-int8 && \
-    rm -f /tmp/potion-multilingual-128M-int8.tar.gz /tmp/blink-multilingual-64M-int8.tar.gz && \
+    rm -f /tmp/potion-multilingual-128M-int8.tar.gz /tmp/blink-multilingual-64M-int8.tar.gz \
+          /tmp/model-assets.env && \
     chown -R appuser:appuser /opt/model2vec
 
 COPY --from=builder /srv/www/html /srv/www/html
