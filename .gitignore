@@ -13,3 +13,6 @@ buildlog.txt
 
 # Generated potion int8 snapshot (too large for git; see scripts/RELEASE_DEDUP_MODEL.md).
 /artifacts/
+
+# Experiments.
+/experiments/
