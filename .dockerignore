@@ -2,3 +2,5 @@
 *
 !docker
 !html
+# Golden test data is for tests only.
+html/models/content_format/golden.json
