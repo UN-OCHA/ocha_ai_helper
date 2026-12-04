@@ -14,7 +14,7 @@ Response:
 
 ## Text deduplicate embed
 
-`POST /text/deduplicate/embed` returns embedding vectors for a list of texts (Model2Vec `potion-multilingual-128M`). Used for near-duplicate matching; cosine scoring is done by the caller (e.g. PHP/MariaDB on ReliefWeb).
+`POST /text/deduplicate/embed` returns embedding vectors for a list of texts (Model2Vec `potion-multilingual-128M` as a **per-row int8** snapshot). Encoders are loaded via **model2vec-rs** (lower RAM than the Python wrapper). Used for near-duplicate matching; cosine scoring is done by the caller (e.g. PHP/MariaDB on ReliefWeb). Vectors stay very close to the fp32 potion model (typical cosine ≥ 0.9999).
 
 Request:
 
@@ -89,7 +89,16 @@ Errors (HTTP 400, with `detail`):
 
 ### Model files
 
-The bundle lives in `html/models/content_format/` (`backbone.onnx`, `head.npz`, `meta.json`, plus `golden.json` for tests only) and is copied to `/opt/content-format` in the image. The title encoder `minishlab/blink-multilingual-64M-int8` is downloaded at the revision pinned in `meta.json` to `/opt/model2vec/blink-multilingual-64M-int8`. Paths can be overridden with `CONTENT_FORMAT_MODEL_PATH` and `CONTENT_FORMAT_ENCODER_PATH`.
+The bundle lives in `html/models/content_format/` (`backbone.onnx`, `head.npz`, `meta.json`, plus `golden.json` for tests only) and is copied to `/opt/content-format` in the image.
+
+Both Model2Vec snapshots are GitHub Release assets pinned in [`docker/model-assets.env`](docker/model-assets.env):
+
+- Dedup: `/opt/model2vec/potion-multilingual-128M-int8` (per-row int8 potion)
+- Title encoder: `/opt/model2vec/blink-multilingual-64M-int8` (repack of the Minish revision in `meta.json`)
+
+Override at runtime with `DEDUP_MODEL_PATH`, `CONTENT_FORMAT_ENCODER_PATH`, and `CONTENT_FORMAT_MODEL_PATH`. See [`scripts/RELEASE_MODEL_ASSETS.md`](scripts/RELEASE_MODEL_ASSETS.md) to regenerate or publish assets.
+
+An optional experiment that shares blink for both endpoints (no potion) is saved under [`patches/shared-blink-encoder/`](patches/shared-blink-encoder/APPLY.md).
 
 To adopt a retrained model, copy the four files from `rw-content-format-classifier/artifacts/infer/title-image-fusion/` into `html/models/content_format/` and rebuild. The golden test (`tests/test_content_format_golden.py`) checks the real models and runs when `API_BASE_URL` points to a running container.
 

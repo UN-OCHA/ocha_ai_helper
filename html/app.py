@@ -8,7 +8,7 @@ from io import BytesIO
 from typing import Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException
-from model2vec import StaticModel
+from model2vec_rs import StaticModel
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel
@@ -18,14 +18,29 @@ try:
 except ImportError:  # pragma: no cover - package import used by pytest
     from html.content_format_classifier import load_bundle, classify as content_format_classify
 
-# Deduplication model: multilingual static embeddings, CPU-friendly.
-dedup_model = StaticModel.from_pretrained('/opt/model2vec/potion-multilingual-128M')
+def _load_encoder(path: str) -> StaticModel:
+    """Load a Model2Vec snapshot via model2vec-rs (lower RAM than Python StaticModel)."""
+    return StaticModel.from_pretrained(
+        path,
+        None,  # HF token
+        None,  # normalize (use model config)
+        None,  # subfolder
+    )
 
-# Content format classifier: title encoder (blink, pinned revision) plus the
-# image backbone and head bundle. Hard-fail if a file is missing.
+# Deduplication encoder: per-row int8 potion. Override DEDUP_MODEL_PATH for a
+# local unpacked snapshot.
+dedup_model = _load_encoder(
+    os.environ.get(
+        'DEDUP_MODEL_PATH',
+        '/opt/model2vec/potion-multilingual-128M-int8',
+    )
+)
+
+# Content format classifier: blink title encoder plus the image backbone and
+# head bundle. Hard-fail if a file is missing.
 content_format_bundle = load_bundle(
     os.environ.get('CONTENT_FORMAT_MODEL_PATH', '/opt/content-format'),
-    StaticModel.from_pretrained(
+    _load_encoder(
         os.environ.get(
             'CONTENT_FORMAT_ENCODER_PATH',
             '/opt/model2vec/blink-multilingual-64M-int8',

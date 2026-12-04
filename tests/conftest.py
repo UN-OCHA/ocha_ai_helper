@@ -1,5 +1,5 @@
 """
-Pytest configuration and fixtures. Mocks model2vec and onnxruntime so tests
+Pytest configuration and fixtures. Mocks model2vec_rs and onnxruntime so tests
 run without loading real embedding/image models. When API_BASE_URL is set,
 tests run against that live API instead (e.g. a running container).
 """
@@ -22,9 +22,9 @@ else:
 
     def _make_mock_dedup_model():
         """
-        Return a StaticModel mock whose encode() yields deterministic vectors.
+        Return a StaticModel mock whose encode() yields deterministic 256-d
+        vectors (potion / blink layout).
 
-        Vector layout matches potion-multilingual-128M (256-d):
           index 0 (query)     : e0 unit-ish -- reference direction
           index 1 (candidate) : near-query -- high similarity
           index 2 (candidate) : e1 unit-ish -- low similarity
@@ -72,8 +72,8 @@ else:
         session.run.return_value = [np.zeros((1, 1280), dtype=np.float32)]
         return session
 
-    _mock_model2vec = MagicMock()
-    _mock_model2vec.StaticModel.from_pretrained = MagicMock(
+    _mock_model2vec_rs = MagicMock()
+    _mock_model2vec_rs.StaticModel.from_pretrained = MagicMock(
         side_effect=_mock_from_pretrained
     )
     _mock_ort = MagicMock()
@@ -91,7 +91,7 @@ else:
     with patch.dict(
         sys.modules,
         {
-            "model2vec": _mock_model2vec,
+            "model2vec_rs": _mock_model2vec_rs,
             "onnxruntime": _mock_ort,
         },
     ):

@@ -53,7 +53,7 @@ def load_bundle(path: Union[str, Path], encoder: Any = None) -> Bundle:
 
     Args:
         path (str|Path): the directory with the bundle files.
-        encoder (Any): the title encoder (a model2vec StaticModel).
+        encoder (Any): the title encoder (model2vec / model2vec-rs StaticModel).
 
     Returns:
         Bundle: the loaded bundle.
