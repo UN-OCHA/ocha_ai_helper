@@ -66,9 +66,19 @@ RUN \
     mv /tmp/run_uvicorn /etc/services.d/uvicorn/run && \
     chown -R appuser:appuser /var/log/uvicorn /opt/model2vec /opt/content-format
 
-# Snapshot files only (do not load StaticModel — that OOMs builders with exit 137).
-RUN python3 -c "from huggingface_hub import snapshot_download; snapshot_download('minishlab/potion-multilingual-128M', local_dir='/opt/model2vec/potion-multilingual-128M')" && \
-    python3 -c "from huggingface_hub import snapshot_download; snapshot_download('minishlab/blink-multilingual-64M-int8', revision='be9afd08023ccaee679d5a8039c05dc16e3c6d38', local_dir='/opt/model2vec/blink-multilingual-64M-int8')" && \
+# Model2Vec snapshots from GitHub Release assets (or local artifacts/). Fetched by
+# scripts/ensure_model_assets.sh before `docker build`; SHA verified again here.
+ARG DEDUP_MODEL_SHA256
+ARG CONTENT_FORMAT_ENCODER_SHA256
+COPY artifacts/potion-multilingual-128M-int8.tar.gz /tmp/potion-multilingual-128M-int8.tar.gz
+COPY artifacts/blink-multilingual-64M-int8.tar.gz /tmp/blink-multilingual-64M-int8.tar.gz
+RUN test -n "$DEDUP_MODEL_SHA256" && test -n "$CONTENT_FORMAT_ENCODER_SHA256" && \
+    echo "$DEDUP_MODEL_SHA256  /tmp/potion-multilingual-128M-int8.tar.gz" | sha256sum -c - && \
+    echo "$CONTENT_FORMAT_ENCODER_SHA256  /tmp/blink-multilingual-64M-int8.tar.gz" | sha256sum -c - && \
+    mkdir -p /opt/model2vec/potion-multilingual-128M-int8 /opt/model2vec/blink-multilingual-64M-int8 && \
+    tar xzf /tmp/potion-multilingual-128M-int8.tar.gz -C /opt/model2vec/potion-multilingual-128M-int8 && \
+    tar xzf /tmp/blink-multilingual-64M-int8.tar.gz -C /opt/model2vec/blink-multilingual-64M-int8 && \
+    rm -f /tmp/potion-multilingual-128M-int8.tar.gz /tmp/blink-multilingual-64M-int8.tar.gz && \
     chown -R appuser:appuser /opt/model2vec
 
 COPY --from=builder /srv/www/html /srv/www/html

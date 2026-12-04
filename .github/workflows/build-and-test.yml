@@ -12,21 +12,19 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      # Same path as local/prod: ensure_model_assets.sh then docker build with SHA pins
+      # (see Makefile). Force GitHub Release download on a clean runner.
       - name: Build image
-        run: |
-          docker build \
-            --build-arg VCS_REF=${{ github.sha }} \
-            --build-arg VCS_URL=${{ github.server_url }}/${{ github.repository }} \
-            --build-arg BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ") \
-            --build-arg GITHUB_ACTOR=${{ github.actor }} \
-            --build-arg GITHUB_REPOSITORY=${{ github.repository }} \
-            --build-arg GITHUB_SHA=${{ github.sha }} \
-            --build-arg GITHUB_REF=${{ github.ref }} \
-            . --file docker/Dockerfile --tag ocha-ai-helper:test
+        env:
+          MODEL_ASSETS_SOURCE: github
+          IMAGE_NAME: ocha-ai-helper
+          IMAGE_TAG: test
+        run: make build
 
       - name: Run container
         run: |
-          docker run -d -p 8000:8000 --name api ocha-ai-helper:test
+          docker run -d -p 8000:8000 --name api \
+            public.ecr.aws/unocha/ocha-ai-helper:test
 
       - name: Wait for API
         run: |

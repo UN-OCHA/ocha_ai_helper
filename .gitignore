@@ -10,3 +10,6 @@ buildlog.txt
 
 # ONNX Runtime local cache.
 /html/.cache/
+
+# Generated potion int8 snapshot (too large for git; see scripts/RELEASE_DEDUP_MODEL.md).
+/artifacts/

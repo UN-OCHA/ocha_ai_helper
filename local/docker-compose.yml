@@ -12,6 +12,7 @@ services:
     container_name: ${PROJECT_NAME}
     environment:
       ENVIRONMENT:
+      UVICORN_RELOAD: "1"
       VIRTUAL_HOST: ${SITE_DOMAIN}
       VIRTUAL_PORT: 8000
       VIRTUAL_NETWORK: ${PROXY:-proxy}
