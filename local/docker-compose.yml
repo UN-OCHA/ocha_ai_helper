@@ -13,12 +13,17 @@ services:
     environment:
       ENVIRONMENT:
       UVICORN_RELOAD: "1"
+      DEDUP_MODEL_PATH: ${DEDUP_MODEL_PATH:-/opt/model2vec/potion-multilingual-128M-int8}
+      CONTENT_FORMAT_ENCODER_PATH: ${CONTENT_FORMAT_ENCODER_PATH:-/opt/model2vec/blink-multilingual-64M-int8}
       VIRTUAL_HOST: ${SITE_DOMAIN}
       VIRTUAL_PORT: 8000
       VIRTUAL_NETWORK: ${PROXY:-proxy}
       HTTPS_METHOD: noredirect
     volumes:
       - "../html:/srv/www/html"
+      # Uncomment to load host-built snapshots (after quantize / package scripts):
+      # - "../artifacts/potion-multilingual-128M-int8:/opt/model2vec/potion-multilingual-128M-int8:ro"
+      # - "../artifacts/blink-multilingual-64M-int8:/opt/model2vec/blink-multilingual-64M-int8:ro"
     labels:
       caddy: ${SITE_DOMAIN}
       caddy.reverse_proxy: "{{upstreams}}"
