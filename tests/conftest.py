@@ -11,6 +11,13 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
+# Prefer the app tree over the stdlib `html` package (same layout as the
+# container WORKDIR /srv/www/html). Needed for unit tests even when the app
+# itself is not loaded (API_BASE_URL set).
+_HTML_DIR = Path(__file__).resolve().parents[1] / "html"
+if str(_HTML_DIR) not in sys.path:
+    sys.path.insert(0, str(_HTML_DIR))
+
 # When API_BASE_URL is set we talk to a live server and skip loading the app.
 if os.environ.get("API_BASE_URL"):
     _app = None
@@ -95,7 +102,7 @@ else:
             "onnxruntime": _mock_ort,
         },
     ):
-        from html.app import app as _app  # noqa: E402
+        from app import app as _app  # noqa: E402
 
 
 @pytest.fixture(scope="session")

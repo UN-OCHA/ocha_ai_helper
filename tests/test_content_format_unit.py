@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from html.content_format_classifier import (
+from content_format_classifier import (  # noqa: E402  # path set in conftest
     head_probabilities,
     letterbox,
     pages_features,
