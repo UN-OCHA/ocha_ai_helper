@@ -62,17 +62,32 @@ RUN \
     adduser --system --uid 4000 --gid 4000 --shell /sbin/nologin --comment 'Docker App User' --home /home/appuser --no-create-home appuser && \
     addgroup --system --gid 508 jenkins && \
     adduser --system --uid 508 --gid 508 --shell /sbin/nologin --comment 'Jenkins User' --home /var/lib/jenkins --no-create-home jenkins && \
-    mkdir -p /etc/services.d/uvicorn /var/log/uvicorn /opt/models /opt/model2vec && \
+    mkdir -p /etc/services.d/uvicorn /var/log/uvicorn /opt/model2vec /opt/content-format && \
     mv /tmp/run_uvicorn /etc/services.d/uvicorn/run && \
-    # Download spaCy models.
-    python3 -m spacy download en_core_web_sm && \
-    python3 -m spacy download es_core_news_sm && \
-    python3 -m spacy download fr_core_news_sm && \
-    # Download Model2Vec multilingual model into the image.
-    python3 -c "from model2vec import StaticModel; StaticModel.from_pretrained('minishlab/potion-multilingual-128M').save_pretrained('/opt/model2vec/potion-multilingual-128M')" && \
-    chown -R appuser:appuser /var/log/uvicorn /opt/models /opt/model2vec
+    chown -R appuser:appuser /var/log/uvicorn /opt/model2vec /opt/content-format
+
+# Model2Vec snapshots: download GitHub Release assets pinned in model-assets.env
+# (works for git-context ECR builds that never run ensure_model_assets.sh).
+COPY --from=builder /srv/www/docker/model-assets.env /tmp/model-assets.env
+RUN set -euo pipefail && set -a && . /tmp/model-assets.env && set +a && \
+    test -n "${DEDUP_MODEL_URL}" && test -n "${DEDUP_MODEL_SHA256}" && \
+    test -n "${CONTENT_FORMAT_ENCODER_URL}" && test -n "${CONTENT_FORMAT_ENCODER_SHA256}" && \
+    curl -fsSL -o /tmp/potion-multilingual-128M-int8.tar.gz "${DEDUP_MODEL_URL}" && \
+    curl -fsSL -o /tmp/blink-multilingual-64M-int8.tar.gz "${CONTENT_FORMAT_ENCODER_URL}" && \
+    echo "${DEDUP_MODEL_SHA256}  /tmp/potion-multilingual-128M-int8.tar.gz" | sha256sum -c - && \
+    echo "${CONTENT_FORMAT_ENCODER_SHA256}  /tmp/blink-multilingual-64M-int8.tar.gz" | sha256sum -c - && \
+    mkdir -p /opt/model2vec/potion-multilingual-128M-int8 /opt/model2vec/blink-multilingual-64M-int8 && \
+    tar xzf /tmp/potion-multilingual-128M-int8.tar.gz -C /opt/model2vec/potion-multilingual-128M-int8 && \
+    tar xzf /tmp/blink-multilingual-64M-int8.tar.gz -C /opt/model2vec/blink-multilingual-64M-int8 && \
+    rm -f /tmp/potion-multilingual-128M-int8.tar.gz /tmp/blink-multilingual-64M-int8.tar.gz \
+          /tmp/model-assets.env && \
+    chown -R appuser:appuser /opt/model2vec
 
 COPY --from=builder /srv/www/html /srv/www/html
+RUN cp /srv/www/html/models/content_format/backbone.onnx /opt/content-format/backbone.onnx && \
+    cp /srv/www/html/models/content_format/head.npz /opt/content-format/head.npz && \
+    cp /srv/www/html/models/content_format/meta.json /opt/content-format/meta.json && \
+    chown -R appuser:appuser /opt/content-format
 
 WORKDIR /srv/www/html
 

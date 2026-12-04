@@ -7,3 +7,12 @@ buildlog.txt
 # Python cache.
 /html/__pycache__
 /tests/__pycache__
+
+# ONNX Runtime local cache.
+/html/.cache/
+
+# Generated potion int8 snapshot (too large for git; see scripts/RELEASE_DEDUP_MODEL.md).
+/artifacts/
+
+# Experiments.
+/experiments/
